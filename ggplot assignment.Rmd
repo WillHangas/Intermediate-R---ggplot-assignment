@@ -1,0 +1,188 @@
+---
+title: "ggplot assignment"
+author: "William Hangasjärvi"
+date: "2025-11-26"
+output: html_document
+---
+
+## Upload packages
+
+```{r}
+library(tidyverse)
+library(ggrepel)
+
+```
+## Creat local library
+
+```{r}
+#renv::init()
+renv::snapshot()
+```
+
+## Uploading data - Plot 1
+
+```{r}
+#Get directory to each file
+plot.files <- list.files("data",pattern = "data_plot",full.names = TRUE)
+
+#Upload to list plot.data
+plot.data <- map(plot.files,~read_csv(.x))
+
+#Fix names
+plot.data <- plot.data%>%
+  set_names(str_remove(basename(plot.files),"\\.csv"))
+
+```
+
+## Plot 1
+
+```{r}
+plot1 <- plot.data$data_plot1
+
+plot1%>%
+  ggplot(aes(x=myaxis,y=value))+
+  geom_violin(aes(fill=myaxis))+
+  geom_boxplot(aes(fill=myaxis),width=0.1,outliers = FALSE)+
+  labs(x="",y="Value",title = "Boxplot + Violin")+
+  theme(legend.position = "none",
+        panel.background = element_rect(fill="white"),
+        panel.grid.major = element_line(color="gray90",linewidth=0.8),
+        panel.border =  element_rect(fill="black",linewidth=1))
+
+ggsave(filename = "plot1.png",path = "figures")
+  
+
+```
+## Plot 2
+
+```{r}
+plot2 <- plot.data$data_plot2
+
+plot2%>%
+  filter(poptotal<=500000)%>%
+  ggplot(aes(x=area,y=poptotal))+
+  geom_point(aes(color=state,size=popdensity))+
+  geom_smooth(se=FALSE)+
+  labs(title = "Scatterplot",subtitle = "Area vs. Population",
+       x="Area",y="Population")+
+  scale_y_continuous(breaks = c(0,100000,200000,300000,400000,500000),
+                     labels = c("0","100000","200000","300000","400000","500000"),
+                     limits = c(0,505000))+
+  scale_x_continuous(breaks = c(0.000,0.025,0.050,0.075,0.100),limits = c(-0.001,0.10))+
+  theme(panel.background = element_rect(fill="white"),
+        panel.grid.major = element_line(color="gray90",linewidth=0.8),
+        panel.border =  element_rect(fill="black",linewidth=1))
+  
+  
+ggsave(filename = "plot2.png",path = "figures")
+
+```
+
+```{r}
+plot3 <- plot.data$data_plot3
+library(RColorBrewer)
+
+plot3%>%
+  ggplot(aes(x=cty,y=hwy))+
+  geom_point(aes(size=displ),color="#D6604D")+
+  labs(title="Counts plot",subtitle = "mpg: city vs. higway milage")+
+  theme(legend.position = "none",
+        panel.background = element_rect(fill="white"),
+        panel.grid.major = element_line(color="gray90",linewidth=0.8),
+        panel.grid.minor = element_line(color="gray90",linewidth = 0.2),
+        panel.border =  element_rect(fill="black",linewidth=1))
+
+ggsave("plot3.png",path="figures",plot = last_plot())
+
+```
+## Plot 4
+
+```{r}
+plot4 <- plot.data[4]
+
+#Calculate mean mpg
+mean_mpg <- mean(plot4$data_plot4$mpg)
+sd_mpg <- sd(plot4$data_plot4$mpg)
+
+
+plot4$data_plot4%>%
+  mutate(MpgZScore=(mpg-mean_mpg)/sd_mpg,
+         Milage=case_when(mpg<mean_mpg~"Below Average",
+                          mpg>mean_mpg~"Above Average"))%>%
+  relocate(MpgZScore,.after = mpg)%>%
+  #Arrange 
+  arrange(MpgZScore)%>%
+  mutate(car_name=factor(car_name,levels = car_name))%>%
+  ggplot(aes(x=MpgZScore,y=car_name))+
+  stat_summary(aes(fill=Milage),geom = "bar",fun = mean)+
+  labs(x="MPG (Z-score)",y="Car Name",fill="Milage")+
+  theme(panel.background = element_rect(fill="white"),
+        panel.grid.major = element_line(color="gray90",linewidth=0.8),
+        panel.grid.minor = element_line(color="gray90",linewidth = 0.2),
+        panel.border =  element_rect(fill="black",linewidth=1))
+
+display.brewer.all()
+
+ggsave("plot4.png",plot = last_plot(),path = "figures")
+
+```
+
+## Plot 5
+
+```{r}
+plot5 <- plot.data$data_plot5
+
+plot5%>%
+  arrange(mileage)%>%
+  mutate(manufacturer=factor(manufacturer,levels=manufacturer))%>%
+  ggplot(aes(x=manufacturer,y=mileage))+
+  stat_summary(geom="bar",fun=mean,width=0.08,fill="gray")+
+  geom_point(color="orange",size=3)+
+  labs(y="Avg. Mileage",x="",title = "Lollipop Chart",
+       subtitle = "Average city mileage by manufacturer")+
+  theme(panel.background = element_rect(fill="white"),
+        panel.grid.major.y = element_line(color="gray"),
+        axis.text.x = element_text(angle = 45,vjust = 0.5),
+        axis.ticks.x = element_line(color="white"))
+
+ggsave("plot5.png",plot = last_plot(),path="figures")
+
+```
+
+## Plot 6
+
+```{r}
+plot6 <- plot.data$data_plot6
+
+
+
+plot6bigFC <- plot6%>%
+  filter(log2FoldChange>0.5 | log2FoldChange<(-0.5))
+
+plot6bigFC$pos_neg <- ""
+plot6bigFC <- plot6bigFC%>%
+  mutate(pos_neg=case_when(log2FoldChange>0 ~ "positive",
+          log2FoldChange<0 ~ "negative"))
+
+plot6%>%
+  ggplot(aes(x=(log2FoldChange),y=-log10(pvalue)))+
+  geom_point()+
+  geom_point(data=plot6bigFC,aes(x=log2FoldChange,y=-log10(pvalue),color=pos_neg),size=2)+
+  geom_text_repel(data=plot6bigFC,aes(x=log2FoldChange,y=-log10(pvalue),label = gene_symbol),size=4)+
+  theme(legend.position = "none",
+        panel.background = element_rect(fill="gray90"),
+        panel.grid = element_line(color="gray90"),
+        panel.border =  element_rect(fill="black",linewidth=1),
+        plot.title = element_text(hjust = 0.5))+
+  labs(x="Log2FC",y="-Log10(P-value)",title="Volcano plot")
+
+ggsave("plot6.png",plot=last_plot(),path="figures")
+```
+
+
+
+
+
+
+
+
